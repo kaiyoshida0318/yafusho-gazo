@@ -999,6 +999,7 @@ tr.ghost-row td{color:var(--ink-2)}
 .ok3 .ok3b:nth-child(5){grid-column:3;grid-row:1 / span 2;border-right:0;border-bottom:0}
 /* リニュ実施：上の段に5つ（①〜⑤）、下の段に3つ（⑥⑦⑧）。15分割で上は3つ分ずつ・下は5つ分ずつ */
 .ok3.rc4{grid-template-columns:repeat(15,minmax(0,auto))}
+.ok3.rc4 .ok3b{padding:4px 5px;font-size:10.5px}
 .ok3.rc4 .ok3b:nth-child(n){grid-row:auto;border-right:1px solid var(--line-2);border-bottom:0;grid-column:span 5}
 .ok3.rc4 .ok3b:nth-child(-n+5){grid-column:span 3;border-bottom:1px solid var(--line-2)}
 .ok3.rc4 .ok3b:nth-child(5),.ok3.rc4 .ok3b:last-child{border-right:0}
@@ -1370,7 +1371,7 @@ body.col-resize-on #grid th.col-spx,body.col-resize-on #gridBody td.col-spx{back
       <img class="logo-img" src="logo1.png" alt="ヤフショ画像くん" onerror="var s=document.createElement('span');s.className='logo-text';s.textContent='🖼️ ヤフショ画像くん';this.parentNode.insertBefore(s,this);this.remove();">
       <button class="btn btn-line" id="btnNewTab">↗ 新しいタブ</button>
       <div class="header-actions">
-        <span class="version" id="version">v4.32</span>
+        <span class="version" id="version">v4.33</span>
         <span class="view-badge" id="viewBadge" hidden title="このPCには保存用トークンが未設定です。GitHubの内容をそのまま表示します（この端末での変更は保存されません）">👀 閲覧モード</span>
         <button class="btn btn-ghost" id="btnManageStatus"><span class="btn-arrow">←</span>表示内容</button>
         <button class="btn btn-ghost" id="btnCols2" style="display:none"><span class="btn-arrow">↓</span>列名・列幅・列順管理</button><!-- 「⇔ 列・幅」に統合 -->
@@ -1753,7 +1754,7 @@ body.col-resize-on #grid th.col-spx,body.col-resize-on #gridBody td.col-spx{back
   <div class="mini">
     <h2>📜 アプリログ</h2>
     <p class="hint">GitHub保存・画像アップロード等のログです。</p>
-    <textarea readonly>[起動] ヤフショ画像くん v4.32</textarea>
+    <textarea readonly>[起動] ヤフショ画像くん v4.33</textarea>
     <div class="acts"><button class="btn btn-line" id="btnCopyLog">📋 ログをコピー</button><span class="sp"></span><button class="btn btn-ghost" data-close="logModal">閉じる</button></div>
   </div>
 </div>
@@ -1911,7 +1912,7 @@ function _updStamp(){
     var fresh=(_updArr!==items)||!_updBase;var nb={},now=Date.now();
     for(var i=0;i<items.length;i++){var it=items[i];if(!it||!it.id)continue;var sig=JSON.stringify(it,rep);
       if(!fresh){var o=_updBase[it.id];
-        if(!o){it.upd=now;if(!it.added)it.added=now;}                /* 新しく追加した商品（追加日も残す） */
+        if(!o){it.upd=now;if(!it.added)it.added=now;if(!it.rakuCmp||it.rakuCmp===CMP_DEF_VAL)it.rakuCmp='新商品';}   /* 新しく追加した商品（追加日も残す・リニュ実施は①新商品） */
         else if(o.s!==sig&&!((it.upd||0)>o.u))it.upd=now;}          /* 中身が変わった商品 */
       nb[it.id]={s:sig,u:it.upd||0};}
     _updBase=nb;_updArr=items;
@@ -2535,6 +2536,7 @@ async function cmpLoad(force){
   try{cmpMarkSeen(raku,yahoo);}catch(_se){}
   cmpData.raku=raku;cmpData.yahoo=yahoo;cmpData.rakuL=cmpBuildLoose(raku);cmpData.yahooL=cmpBuildLoose(yahoo);cmpData.ym=lm.label;cmpData.at=Date.now();cmpData.loading=false;
   cmpSaveCache();
+  try{cmpAutoNew();}catch(_an){}
   try{
     var stt=cmpStats();
     log('Yahoo売上の集計元：'+(cmpData.ySrc||'月次'));
@@ -2875,10 +2877,21 @@ function cmpSetName(side,code,v){
   saveSettings(s);cmpInvalidate();
 }
 /* 楽天・Yahooに新しく出てきた商品の「追加日」を覚える（初回は今ある商品を0＝以前からある扱いにする） */
+var _cmpNewCodes=[];
+/* 新しく出てきた商品（未定のもの）のリニュ実施を「①新商品」にする */
+function cmpAutoNew(){
+  if(!_cmpNewCodes.length)return;var codes=_cmpNewCodes.slice();_cmpNewCodes=[];
+  cmpInvalidate();var s=getSettings();if(!s.cmpStg||typeof s.cmpStg!=='object')s.cmpStg={};var chS=0,chI=0,done={};
+  codes.forEach(function(code){var k=cmpKeyOf(code);if(done[k])return;done[k]=1;var h=cmpGroupHeadByKey(k);if(!h||rakuCmpVal(h)!==CMP_DEF_VAL)return;
+    if(h.__ghost){s.cmpStg[k]='新商品';chS++;}else{h.rakuCmp='新商品';chI++;}});
+  if(chS)saveSettings(s);
+  if(chI){try{persist();scheduleSync();}catch(e){}}
+  if(chS||chI){cmpInvalidate();try{log('新しく追加された商品 '+(chS+chI)+'件を「新商品」にしました');}catch(e){}}
+}
 function cmpMarkSeen(raku,yahoo){
   var s=getSettings();if(!s.cmpSeen||typeof s.cmpSeen!=='object')s.cmpSeen={};var seen=s.cmpSeen;
   var first=!Object.keys(seen).length,now=Date.now(),ch=0;
-  [['r',raku],['y',yahoo]].forEach(function(p){var src=p[1]||{};for(var k in src){if(!Object.prototype.hasOwnProperty.call(src,k))continue;var key=p[0]+':'+cmpNorm(k);if(seen[key]==null){seen[key]=first?0:now;ch++;}}});
+  [['r',raku],['y',yahoo]].forEach(function(p){var src=p[1]||{};for(var k in src){if(!Object.prototype.hasOwnProperty.call(src,k))continue;var key=p[0]+':'+cmpNorm(k);if(seen[key]==null){seen[key]=first?0:now;ch++;if(!first)_cmpNewCodes.push(k);}}});
   if(ch)saveSettings(s);
 }
 function cmpSeenOf(side,o){if(!o)return 0;var m=getSettings().cmpSeen||{};return +m[side+':'+cmpNorm(o.code)]||0;}
@@ -3003,7 +3016,7 @@ function cmpRank(it){
   return 2;
 }
 /* リニュ実施の並び順：実施後 → 選択前 → 実施予定 → SKIP */
-var RC_ORDER=['実施後','Y-新商品','実施候補','実施予定','新商品','選択前','SKIP-薄利益','SKIP-out商品'];
+var RC_ORDER=['新商品','実施後','Y-新商品','実施候補','実施予定','選択前','SKIP-薄利益','SKIP-out商品'];   /* ①新商品はいちばん上 */
 function rcRankOf(v){var i=RC_ORDER.indexOf(String(rcNorm(v)||CMP_DEF_VAL));return (i>=0)?i:9;}
 function cmpCodeKey(it){
   if(it&&it.code)return cmpNorm(it.code);
@@ -3036,13 +3049,10 @@ function cmpSortRows(list){
   list.sort(function(a,b){
     var ha=cmpHeadOf(a),hb=cmpHeadOf(b);
     var ga=cmpGroupOf(ha),gb=cmpGroupOf(hb);
-    /* 7日以内に追加された商品（セット）はいちばん上に、新しい順で */
-    var _now=Date.now(),na=cmpGroupTs(ha,true),nb=cmpGroupTs(hb,true);
-    var ia=(na&&_now-na<CMP_NEW_MS),ib=(nb&&_now-nb<CMP_NEW_MS);
-    if(ia!==ib)return ia?-1:1;
-    if(ia&&ib&&na!==nb)return nb-na;
     var qa=rcRankOf(rakuCmpVal(ha)),qb=rcRankOf(rakuCmpVal(hb));
     if(qa!==qb)return qa-qb;
+    /* ①新商品どうしは、追加が新しい順 */
+    if(rakuCmpVal(ha)==='新商品'){var na=cmpGroupTs(ha,true),nb=cmpGroupTs(hb,true);if(na!==nb)return nb-na;}
     var ra=okRankOf(cmpOkState(ga&&ga.key)),rb=okRankOf(cmpOkState(gb&&gb.key));
     if(ra!==rb)return ra-rb;
     var sa=(ga&&ga.group?ga.group.rSum:0)||0,sb=(gb&&gb.group?gb.group.rSum:0)||0;
@@ -4487,7 +4497,29 @@ function numberRows(){
     var b=document.createElement('span');b.className='row-no';b.textContent=n;td.insertBefore(b,td.firstChild);
   }
 }
-(function(){var _rd2=render;render=function(){var r=_rd2.apply(this,arguments);try{numberRows();}catch(e){}return r;};})();
+(function(){var _rd2=render;render=function(){var r=_rd2.apply(this,arguments);try{numberRows();}catch(e){}try{rcFitWidth();}catch(e){}return r;};})();
+/* リニュ実施のボタンが列に収まらないときは、列を広げる。足りない分は 楽天商品コード・Yahoo商品コード・楽天商品名・Yahoo商品名 から少しずつもらう
+   （ロック中の列は動かさない・幅調整モード中は何もしない） */
+var _rcFitBusy=false;
+function rcFitWidth(){
+  if(_rcFitBusy||!cmpMode||colWOn||bulkEdit)return;
+  var box=document.querySelector('#gridBody .ok3.rc4');if(!box)return;
+  if(colIsLocked('rakuCmp'))return;
+  /* 表の外に同じボタンを置いて、本来の幅を測る（表の中だと列幅に引っぱられて正しく測れない） */
+  var cl=box.cloneNode(true);cl.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden;width:max-content;max-width:none';document.body.appendChild(cl);
+  var need=Math.ceil(cl.getBoundingClientRect().width)+14;cl.remove();
+  var cur=getColCfg('rakuCmp').width||0;if(need<=cur)return;
+  var deficit=need-cur;
+  var s=getSettings();var sc=curScope();if(!s.colcfgS)s.colcfgS={};if(!s.colcfgS[sc])s.colcfgS[sc]={};var mp=s.colcfgS[sc];
+  /* 楽天商品コード・Yahoo商品コード・楽天商品名・Yahoo商品名 から均等にもらう（それぞれ100pxより狭くはしない・ロック中は除く） */
+  var pool=['rakuCode','yahooCode','rakuName','yahooName'].map(function(k){var cc=getColCfg(k);return {k:k,w:cc.width||0,w0:cc.width||0,ok:cc.visible!==false&&!colIsLocked(k)&&!!cc.width};}).filter(function(x){return x.ok&&x.w>100;});
+  var all=pool.slice(),guard=0;
+  while(deficit>0&&pool.length&&guard++<10){var per=Math.ceil(deficit/pool.length);pool.forEach(function(x){if(deficit<=0)return;var t=Math.min(per,x.w-100,deficit);x.w-=t;deficit-=t;});pool=pool.filter(function(x){return x.w>100;});}
+  all.forEach(function(x){if(x.w!==x.w0){var c=mp[x.k]||{};c.width=x.w;c.fixw=true;mp[x.k]=c;}});
+  var rc=mp.rakuCmp||{};rc.width=need;rc.fixw=true;mp.rakuCmp=rc;
+  _rcFitBusy=true;
+  try{saveSettings(s);resetViewCache();renderHead();render();}finally{_rcFitBusy=false;}
+}
 if($('btnColW'))$('btnColW').onclick=function(){_cwFromModal=false;setColWMode(!colWOn);};
 document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;
   if(t.closest('#btnColWEnd')){e.preventDefault();setColWMode(false);return;}
